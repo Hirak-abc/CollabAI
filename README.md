@@ -174,9 +174,18 @@ Backend runs at `http://localhost:4000` — API docs at `http://localhost:4000/d
 ```bash
 cd backend
 pip install -r requirements.txt -r requirements-dev.txt
-pytest tests/test_auth.py
+pytest                              # all tests
+pytest tests/test_auth.py           # authentication only
+pytest tests/test_docx_export.py    # DOCX export only
 ```
 The test suite uses an isolated in-memory SQLite database via dependency overrides and does not require a live PostgreSQL/Neon connection.
+
+The DOCX export tests also need no AWS credentials or AI provider: S3 is disabled or stubbed, and generated files stay in memory, so there are no temporary files to clean up.
+
+Limitations of the DOCX export tests:
+- They check the file structure, text, and styles with `python-docx`, not how the file looks in Microsoft Word.
+- Tables, task lists, code blocks, links, and strikethrough/highlight are exported as plain text or simple list items, and images and horizontal rules are skipped. The tests only check that the text is kept, in order.
+- Known defects are marked `xfail` and show up as `xfailed`: dropped `<br>` line breaks, numbering after a nested list, control characters, titles with non-Latin characters (direct download only), and `null` request fields. Remove the marker when fixing one.
 
 ### 3. Start the Frontend
 ```bash
