@@ -1,10 +1,11 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { api } from '@/lib/api';
 import { X, Loader2, GitCompare, ArrowRight, Clock, User } from 'lucide-react';
 import * as Y from 'yjs';
-import { diff_match_patch, DIFF_DELETE, DIFF_INSERT, DIFF_EQUAL } from 'diff-match-patch';
+import { diff_match_patch, DIFF_DELETE, DIFF_INSERT } from 'diff-match-patch';
+import { useDialogAccessibility } from '@/hooks/useDialogAccessibility';
 
 interface VersionDiffModalProps {
   docId: string;
@@ -17,6 +18,13 @@ export const VersionDiffModal = ({ docId, revisionId, currentContent, onClose }:
   const [loading, setLoading] = useState(true);
   const [diffHtml, setDiffHtml] = useState<string>('');
   const [revisionInfo, setRevisionInfo] = useState<any>(null);
+  const dialogRef = useRef<HTMLDivElement>(null);
+
+  useDialogAccessibility({
+    isOpen: true,
+    containerRef: dialogRef,
+    onClose,
+  });
 
   useEffect(() => {
     const fetchAndDiff = async () => {
@@ -85,24 +93,37 @@ export const VersionDiffModal = ({ docId, revisionId, currentContent, onClose }:
   }, [docId, revisionId, currentContent]);
 
   return (
-    <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-md z-50 flex items-center justify-center p-6 animate-fade-in">
-      <div className="bg-white rounded-3xl shadow-2xl w-full max-w-5xl h-[85vh] flex flex-col border border-white/20 overflow-hidden">
+    <div
+      className="fixed inset-0 bg-slate-900/60 backdrop-blur-md z-50 flex items-center justify-center p-6 animate-fade-in"
+      onClick={onClose}
+    >
+      <div
+        ref={dialogRef}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="version-diff-modal-title"
+        tabIndex={-1}
+        onClick={(e) => e.stopPropagation()}
+        className="bg-white rounded-3xl shadow-2xl w-full max-w-5xl h-[85vh] flex flex-col border border-white/20 overflow-hidden focus:outline-none"
+      >
         {/* Header */}
         <div className="px-8 py-5 border-b border-slate-100 flex items-center justify-between bg-slate-50/50">
           <div className="flex items-center gap-4">
             <div className="w-10 h-10 rounded-xl gradient-bg flex items-center justify-center shadow-lg shadow-indigo-200">
-              <GitCompare className="w-5 h-5 text-white" />
+              <GitCompare className="w-5 h-5 text-white" aria-hidden="true" />
             </div>
             <div>
-              <h2 className="text-xl font-bold text-slate-900 leading-tight">Version Comparison</h2>
+              <h2 id="version-diff-modal-title" className="text-xl font-bold text-slate-900 leading-tight">Version Comparison</h2>
               <p className="text-xs text-slate-500 font-medium">Reviewing additions and deletions since the selected revision</p>
             </div>
           </div>
-          <button 
+          <button
+            type="button"
             onClick={onClose}
-            className="w-10 h-10 rounded-full hover:bg-slate-200/50 flex items-center justify-center text-slate-400 transition-all hover:text-slate-600"
+            aria-label="Close version comparison dialog"
+            className="w-10 h-10 rounded-full hover:bg-slate-200/50 flex items-center justify-center text-slate-400 transition-all hover:text-slate-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-2"
           >
-            <X className="w-5 h-5" />
+            <X className="w-5 h-5" aria-hidden="true" />
           </button>
         </div>
 
@@ -110,26 +131,30 @@ export const VersionDiffModal = ({ docId, revisionId, currentContent, onClose }:
         {revisionInfo && (
           <div className="bg-slate-900 px-8 py-3 flex items-center gap-6 text-white text-xs font-semibold">
              <div className="flex items-center gap-2">
-                <Clock className="w-3.5 h-3.5 text-indigo-400" />
+                <Clock className="w-3.5 h-3.5 text-indigo-400" aria-hidden="true" />
                 <span>Revision from {new Date(revisionInfo.createdAt).toLocaleString()}</span>
              </div>
-             <ArrowRight className="w-3.5 h-3.5 text-slate-500" />
+             <ArrowRight className="w-3.5 h-3.5 text-slate-500" aria-hidden="true" />
              <div className="flex items-center gap-2">
-                <CheckCircle className="w-3.5 h-3.5 text-emerald-400" />
+                <CheckCircle className="w-3.5 h-3.5 text-emerald-400" aria-hidden="true" />
                 <span>Current Version (Live)</span>
              </div>
              <div className="ml-auto flex items-center gap-2 opacity-80">
-                <User className="w-3.5 h-3.5" />
+                <User className="w-3.5 h-3.5" aria-hidden="true" />
                 <span>Saved by {revisionInfo.user.name}</span>
              </div>
           </div>
         )}
 
         {/* Content */}
-        <div className="flex-1 overflow-y-auto bg-[#fafbfd] p-10">
+        <div
+          tabIndex={0}
+          aria-label="Version diff content"
+          className="flex-1 overflow-y-auto bg-[#fafbfd] p-10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-indigo-500"
+        >
           {loading ? (
-            <div className="h-full flex flex-col items-center justify-center gap-4 py-20">
-              <Loader2 className="w-10 h-10 text-indigo-600 animate-spin" />
+            <div className="h-full flex flex-col items-center justify-center gap-4 py-20" role="status" aria-live="polite">
+              <Loader2 className="w-10 h-10 text-indigo-600 animate-spin" aria-hidden="true" />
               <p className="font-bold text-slate-400 animate-pulse">Analyzing document changes...</p>
             </div>
           ) : (
@@ -155,8 +180,9 @@ export const VersionDiffModal = ({ docId, revisionId, currentContent, onClose }:
               </div>
            </div>
            <button
+            type="button"
             onClick={onClose}
-            className="px-6 py-2 bg-slate-900 text-white rounded-xl text-xs font-bold hover:bg-slate-800 transition-all shadow-md active:scale-95"
+            className="px-6 py-2 bg-slate-900 text-white rounded-xl text-xs font-bold hover:bg-slate-800 transition-all shadow-md active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-2"
            >
              Close Diff View
            </button>

@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { api } from '@/lib/api';
 import {
   Check,
@@ -18,6 +18,7 @@ import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import * as z from 'zod';
 import { toast } from 'sonner';
+import { useDialogAccessibility } from '@/hooks/useDialogAccessibility';
 
 interface ShareModalProps {
   docId: string;
@@ -64,6 +65,7 @@ const toDateText = (value: string | null) => {
 };
 
 export const ShareModal = ({ docId, onClose }: ShareModalProps) => {
+  const dialogRef = useRef<HTMLDivElement>(null);
   const [loadingData, setLoadingData] = useState(true);
   const [error, setError] = useState('');
   const [copied, setCopied] = useState<string | null>(null);
@@ -73,6 +75,12 @@ export const ShareModal = ({ docId, onClose }: ShareModalProps) => {
   const [linkExpiryDays, setLinkExpiryDays] = useState<number>(7);
   const [creatingLink, setCreatingLink] = useState(false);
   const [inviting, setInviting] = useState(false);
+
+  useDialogAccessibility({
+    isOpen: true,
+    containerRef: dialogRef,
+    onClose,
+  });
 
   const {
     register,
@@ -175,32 +183,44 @@ export const ShareModal = ({ docId, onClose }: ShareModalProps) => {
   };
 
   return (
-    <div className="fixed inset-0 bg-black/40 backdrop-blur-sm z-50 flex items-center justify-center p-4 animate-fade-in">
-      <div className="bg-white rounded-2xl shadow-2xl w-full max-w-2xl border border-slate-200 max-h-[92vh] overflow-hidden flex flex-col">
+    <div
+      className="fixed inset-0 bg-black/40 backdrop-blur-sm z-50 flex items-center justify-center p-4 animate-fade-in"
+      onClick={onClose}
+    >
+      <div
+        ref={dialogRef}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="share-modal-title"
+        tabIndex={-1}
+        onClick={(e) => e.stopPropagation()}
+        className="bg-white rounded-2xl shadow-2xl w-full max-w-2xl border border-slate-200 max-h-[92vh] overflow-hidden flex flex-col focus:outline-none"
+      >
         {/* Header */}
         <div className="px-6 py-4 border-b border-slate-100 flex items-center justify-between shrink-0">
           <div className="flex items-center gap-2.5">
             <div className="w-8 h-8 rounded-lg gradient-bg flex items-center justify-center shadow-sm">
-              <Share2 className="w-4 h-4 text-white" />
+              <Share2 className="w-4 h-4 text-white" aria-hidden="true" />
             </div>
             <div>
-              <h3 className="font-bold text-slate-900 leading-none">Share Document</h3>
+              <h3 id="share-modal-title" className="font-bold text-slate-900 leading-none">Share Document</h3>
               <p className="text-[10px] text-slate-400 font-bold uppercase tracking-wider mt-1">Manage Access & Permissions</p>
             </div>
           </div>
           <button
             onClick={onClose}
-            className="w-8 h-8 rounded-xl hover:bg-slate-100 flex items-center justify-center text-slate-400 transition-colors"
+            aria-label="Close share dialog"
+            className="w-8 h-8 rounded-xl hover:bg-slate-100 flex items-center justify-center text-slate-400 hover:text-slate-600 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-2"
             type="button"
           >
-            <X className="w-5 h-5" />
+            <X className="w-5 h-5" aria-hidden="true" />
           </button>
         </div>
 
         <div className="flex-1 overflow-y-auto p-6 custom-scrollbar">
           {error && (
-            <div className="mb-6 p-3 rounded-xl bg-rose-50 border border-rose-100 text-rose-600 text-sm flex gap-3 items-start animate-in fade-in slide-in-from-top-1">
-              <AlertCircle className="w-4 h-4 mt-0.5 shrink-0" />
+            <div role="alert" className="mb-6 p-3 rounded-xl bg-rose-50 border border-rose-100 text-rose-600 text-sm flex gap-3 items-start animate-in fade-in slide-in-from-top-1">
+              <AlertCircle className="w-4 h-4 mt-0.5 shrink-0" aria-hidden="true" />
               <p className="font-medium">{error}</p>
             </div>
           )}
@@ -208,17 +228,18 @@ export const ShareModal = ({ docId, onClose }: ShareModalProps) => {
           {/* Section 1: Invite by Email */}
           <div className="mb-8">
             <h4 className="text-xs font-black text-slate-400 uppercase tracking-widest mb-4 flex items-center gap-2">
-              <Mail className="w-3.5 h-3.5" />
+              <Mail className="w-3.5 h-3.5" aria-hidden="true" />
               Invite Collaborators
             </h4>
             <form onSubmit={handleSubmit(onInviteSubmit)} className="flex flex-col sm:flex-row gap-3">
               <div className="flex-1 space-y-1">
                 <input
                   {...register('email')}
+                  aria-label="Collaborator email address"
                   placeholder="Enter email address..."
                   className={`w-full px-4 py-2.5 rounded-xl border ${
-                    inviteErrors.email ? 'border-rose-300 focus:ring-rose-200' : 'border-slate-200 focus:ring-indigo-100 text-slate-900'
-                  } bg-slate-50/50 text-sm focus:outline-none focus:ring-4 transition-all placeholder:text-slate-400 outline-none`}
+                    inviteErrors.email ? 'border-rose-300 focus-visible:ring-rose-500' : 'border-slate-200 focus-visible:ring-indigo-500 text-slate-900'
+                  } bg-slate-50/50 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-1 transition-all placeholder:text-slate-400`}
                 />
                 {inviteErrors.email && (
                   <p className="text-[10px] font-bold text-rose-500 uppercase tracking-tight ml-1">{inviteErrors.email.message}</p>
@@ -227,7 +248,8 @@ export const ShareModal = ({ docId, onClose }: ShareModalProps) => {
               <div className="flex gap-2 shrink-0">
                 <select
                   {...register('role')}
-                  className="px-3 py-2.5 rounded-xl border border-slate-200 bg-slate-50/50 text-sm font-medium text-slate-700 focus:outline-none focus:ring-4 focus:ring-slate-100 transition-all outline-none"
+                  aria-label="Collaborator role"
+                  className="px-3 py-2.5 rounded-xl border border-slate-200 bg-slate-50/50 text-sm font-medium text-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-1 transition-all"
                 >
                   <option value="viewer">Viewer</option>
                   <option value="editor">Editor</option>
@@ -235,9 +257,9 @@ export const ShareModal = ({ docId, onClose }: ShareModalProps) => {
                 <button
                   type="submit"
                   disabled={inviting}
-                  className="px-5 py-2.5 rounded-xl bg-slate-900 text-white text-sm font-bold hover:bg-slate-800 transition-all active:scale-95 disabled:opacity-50 flex items-center gap-2"
+                  className="px-5 py-2.5 rounded-xl bg-slate-900 text-white text-sm font-bold hover:bg-slate-800 transition-all active:scale-95 disabled:opacity-50 flex items-center gap-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-2"
                 >
-                  {inviting ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Mail className="w-3.5 h-3.5" />}
+                  {inviting ? <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" /> : <Mail className="w-3.5 h-3.5" aria-hidden="true" />}
                   Invite
                 </button>
               </div>
@@ -249,7 +271,7 @@ export const ShareModal = ({ docId, onClose }: ShareModalProps) => {
           {/* Section 2: Share Links */}
           <div>
             <h4 className="text-xs font-black text-slate-400 uppercase tracking-widest mb-4 flex items-center gap-2">
-              <Link className="w-3.5 h-3.5" />
+              <Link className="w-3.5 h-3.5" aria-hidden="true" />
               Manage Share Links
             </h4>
             
@@ -257,22 +279,24 @@ export const ShareModal = ({ docId, onClose }: ShareModalProps) => {
               <div className="flex flex-col sm:flex-row gap-3 items-end sm:items-center">
                 <div className="flex-1 grid grid-cols-2 gap-3 w-full">
                   <div className="space-y-1.5">
-                    <label className="text-[10px] font-black text-slate-500 uppercase tracking-tight ml-1">Default Role</label>
+                    <label htmlFor="share-link-role" className="text-[10px] font-black text-slate-500 uppercase tracking-tight ml-1">Default Role</label>
                     <select
+                      id="share-link-role"
                       value={linkRole}
                       onChange={(e) => setLinkRole(e.target.value as 'editor' | 'viewer')}
-                      className="w-full px-3 py-2.5 rounded-xl border border-slate-200 bg-white text-sm font-semibold text-slate-700 outline-none focus:ring-4 focus:ring-indigo-50"
+                      className="w-full px-3 py-2.5 rounded-xl border border-slate-200 bg-white text-sm font-semibold text-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-1"
                     >
                       <option value="viewer">Viewer link</option>
                       <option value="editor">Editor link</option>
                     </select>
                   </div>
                   <div className="space-y-1.5">
-                    <label className="text-[10px] font-black text-slate-500 uppercase tracking-tight ml-1">Expiry</label>
+                    <label htmlFor="share-link-expiry" className="text-[10px] font-black text-slate-500 uppercase tracking-tight ml-1">Expiry</label>
                     <select
+                      id="share-link-expiry"
                       value={linkExpiryDays}
                       onChange={(e) => setLinkExpiryDays(Number(e.target.value))}
-                      className="w-full px-3 py-2.5 rounded-xl border border-slate-200 bg-white text-sm font-semibold text-slate-700 outline-none focus:ring-4 focus:ring-indigo-50"
+                      className="w-full px-3 py-2.5 rounded-xl border border-slate-200 bg-white text-sm font-semibold text-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-1"
                     >
                       <option value={1}>1 Day</option>
                       <option value={7}>7 Days</option>
@@ -285,17 +309,17 @@ export const ShareModal = ({ docId, onClose }: ShareModalProps) => {
                   type="button"
                   onClick={() => void createShareLink()}
                   disabled={creatingLink}
-                  className="w-full sm:w-auto px-6 py-2.5 rounded-xl gradient-bg text-white text-sm font-bold shadow-md hover:shadow-indigo-200/50 transition-all active:scale-95 disabled:opacity-50 flex items-center justify-center gap-2"
+                  className="w-full sm:w-auto px-6 py-2.5 rounded-xl gradient-bg text-white text-sm font-bold shadow-md hover:shadow-indigo-200/50 transition-all active:scale-95 disabled:opacity-50 flex items-center justify-center gap-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-2"
                 >
-                  {creatingLink ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Copy className="w-3.5 h-3.5" />}
+                  {creatingLink ? <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" /> : <Copy className="w-3.5 h-3.5" aria-hidden="true" />}
                   Generate
                 </button>
               </div>
             </div>
 
             {loadingData ? (
-              <div className="py-12 flex flex-col items-center justify-center text-slate-400 gap-3">
-                <Loader2 className="w-6 h-6 animate-spin text-indigo-500" />
+              <div className="py-12 flex flex-col items-center justify-center text-slate-400 gap-3" role="status" aria-live="polite">
+                <Loader2 className="w-6 h-6 animate-spin text-indigo-500" aria-hidden="true" />
                 <p className="text-xs font-bold uppercase tracking-widest">Hydrating links...</p>
               </div>
             ) : (
@@ -330,24 +354,27 @@ export const ShareModal = ({ docId, onClose }: ShareModalProps) => {
                             
                             <div className="flex items-center gap-2">
                               <div className="flex-1 flex items-center gap-2 bg-slate-50 border border-slate-100 rounded-xl px-3 py-2 overflow-hidden">
-                                <Link className="w-3 h-3 text-slate-300 shrink-0" />
+                                <Link className="w-3 h-3 text-slate-300 shrink-0" aria-hidden="true" />
                                 <span className="text-xs text-slate-500 font-mono truncate">{joinUrl}</span>
                               </div>
                               <button
                                 type="button"
                                 onClick={() => void copyLink(link.token)}
-                                className="w-10 h-10 rounded-xl bg-white border border-slate-200 shadow-sm flex items-center justify-center text-slate-600 hover:border-indigo-400 hover:text-indigo-600 transition-all active:scale-90"
+                                aria-label="Copy share link"
+                                title="Copy Link"
+                                className="w-10 h-10 rounded-xl bg-white border border-slate-200 shadow-sm flex items-center justify-center text-slate-600 hover:border-indigo-400 hover:text-indigo-600 transition-all active:scale-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-2"
                               >
-                                {copied === link.token ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />}
+                                {copied === link.token ? <Check className="w-4 h-4" aria-hidden="true" /> : <Copy className="w-4 h-4" aria-hidden="true" />}
                               </button>
                               <button
                                 type="button"
                                 onClick={() => void revokeLink(link.id)}
                                 disabled={!link.isActive}
-                                className="w-10 h-10 rounded-xl bg-white border border-slate-200 shadow-sm flex items-center justify-center text-rose-400 hover:bg-rose-50 hover:border-rose-400 hover:text-rose-600 transition-all active:scale-90 disabled:opacity-30 disabled:pointer-events-none"
+                                aria-label="Revoke share link"
+                                className="w-10 h-10 rounded-xl bg-white border border-slate-200 shadow-sm flex items-center justify-center text-rose-400 hover:bg-rose-50 hover:border-rose-400 hover:text-rose-600 transition-all active:scale-90 disabled:opacity-30 disabled:pointer-events-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500 focus-visible:ring-offset-2"
                                 title="Revoke Link"
                               >
-                                <X className="w-4 h-4" />
+                                <X className="w-4 h-4" aria-hidden="true" />
                               </button>
                             </div>
                             
@@ -381,12 +408,13 @@ export const ShareModal = ({ docId, onClose }: ShareModalProps) => {
         
         <div className="px-6 py-4 bg-slate-50/50 border-t border-slate-100 flex items-center justify-between shrink-0">
           <div className="flex items-center gap-1.5 grayscale opacity-60">
-            <Shield className="w-3.5 h-3.5 text-indigo-600" />
+            <Shield className="w-3.5 h-3.5 text-indigo-600" aria-hidden="true" />
             <span className="text-[10px] font-black text-slate-500 uppercase tracking-widest">End-to-End Encrypted Handshakes</span>
           </div>
-          <button 
+          <button
+            type="button"
             onClick={onClose}
-            className="text-xs font-bold text-slate-400 hover:text-slate-900 transition-colors"
+            className="px-2 py-1 rounded-lg text-xs font-bold text-slate-500 hover:text-slate-900 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-2"
           >
             Done
           </button>

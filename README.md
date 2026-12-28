@@ -272,6 +272,80 @@ git push origin feature/your-feature
 # Open a Pull Request
 ```
 
+### Troubleshooting Local Setup
+
+#### 1. Backend dependencies or virtual environment errors
+- **Symptom:** `ModuleNotFoundError` (for `fastapi`, `uvicorn`, `asyncpg`, `pycrdt`, etc.), native wheel build failures during `pip install`, `Could not import module "main"`, or missing packages when running `pytest`.
+- **How to fix:**
+  1. Confirm you are using Python 3.11 or newer (`python --version`).
+  2. Activate the virtual environment inside `backend/` before running commands:
+     ```bash
+     cd backend
+     source venv/bin/activate        # macOS/Linux
+     # venv\Scripts\Activate.ps1     # Windows PowerShell
+     ```
+  3. Upgrade `pip` and reinstall dependencies:
+     ```bash
+     python -m pip install --upgrade pip
+     pip install -r requirements.txt
+     # Or, if running the test suite:
+     pip install -r requirements.txt -r requirements-dev.txt
+     ```
+  4. Start the server from inside `backend/` (`uvicorn main:app --reload --port 4000`) so `main.py` and the `app` package resolve correctly.
+
+#### 2. Database connection and schema initialization issues
+- **Symptom:** Pydantic `ValidationError` on startup for missing `DATABASE_URL` or `JWT_SECRET`, `CRITICAL: Database connection failed during startup`, SSL handshake errors against a local PostgreSQL instance, or `relation "users" does not exist` when calling API endpoints on a fresh database.
+- **How to fix:**
+  1. Create `backend/.env` with local development values (never commit real credentials):
+     ```env
+     DATABASE_URL=postgresql://postgres:postgres@localhost:5432/collabai
+     JWT_SECRET=replace-with-a-local-dev-secret
+     ```
+  2. Note that `backend/app/core/database.py` strips URL query parameters and connects with `ssl="require"`, so your target PostgreSQL instance must accept SSL connections.
+  3. Note that `backend/main.py` checks `SELECT 1` on startup and does not auto-create tables. On a fresh development database, create the schema from `backend/` using SQLAlchemy's metadata:
+     ```bash
+     python -c "
+     import asyncio
+     from app.core.database import engine, Base
+     import app.models.models
+
+     async def init():
+         async with engine.begin() as conn:
+             await conn.run_sync(Base.metadata.create_all)
+         await engine.dispose()
+
+     asyncio.run(init())
+     "
+     ```
+
+#### 3. Missing frontend environment variables
+- **Symptom:** The frontend starts without errors, but API requests or WebSocket connections go to the default remote backend instead of your local FastAPI server, or changes to `frontend/.env.local` seem ignored.
+- **How to fix:**
+  1. Create `frontend/.env.local` pointing to your local backend:
+     ```env
+     NEXT_PUBLIC_API_URL=http://localhost:4000
+     NEXT_PUBLIC_WS_URL=ws://localhost:4000
+     ```
+  2. Restart `npm run dev` after creating or editing `.env.local` — Next.js reads `NEXT_PUBLIC_*` variables at startup/build time.
+
+#### 4. Frontend-to-backend API URL and CORS configuration
+- **Symptom:** `Network error - check your connection` toasts in the UI, `404` requests to `/api/api/...`, or CORS errors in the browser console when running the frontend on a custom port.
+- **How to fix:**
+  1. Verify the backend is running and healthy:
+     ```bash
+     curl http://localhost:4000/health
+     # Expected: {"status":"ok"}
+     ```
+  2. Set `NEXT_PUBLIC_API_URL` to the backend origin **without** a trailing `/api` (`frontend/src/lib/api.ts` appends `/api` automatically).
+  3. If you run the frontend on a port other than `3000` or `3001`, set `FRONTEND_URL=http://localhost:<your-port>` in `backend/.env` and restart `uvicorn` so CORS allows it.
+
+#### 5. WebSocket connection failures during local development
+- **Symptom:** The editor stays on `Connecting...` or `Disconnected`, real-time edits and comments do not sync, or browser DevTools shows WebSocket `403`, `404`, or connection refused errors.
+- **How to fix:**
+  1. Confirm `NEXT_PUBLIC_WS_URL=ws://localhost:4000` in `frontend/.env.local` (use `ws://` rather than `http://` or `wss://` locally, and omit `/ws` since the editor appends `/ws` automatically).
+  2. Check that the backend printed `WebSocket Real-time Sync Server ready.` and is listening on port `4000`.
+  3. Ensure you are signed in with a valid session. If you changed `JWT_SECRET` in `backend/.env`, log out and sign back in so the browser holds a fresh token.
+
 ---
 
 ## 📄 License
