@@ -8,6 +8,10 @@ class DocumentCreate(BaseModel):
 class DocumentUpdate(BaseModel):
     title: str
 
+class DocumentExport(BaseModel):
+    html: Optional[str] = None
+    title: Optional[str] = None
+
 class DocumentResponse(BaseModel):
     id: str
     title: str

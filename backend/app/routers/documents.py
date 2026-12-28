@@ -9,13 +9,14 @@ from sqlalchemy.future import select
 from sqlalchemy import func, update, delete, and_, case
 from typing import Optional, List
 
+from app.core.content_disposition import attachment_header
 from app.core.database import get_db
 from app.core.deps import get_current_user
 from app.core.docx_generator import convert_html_to_docx
 from app.core.s3_service import upload_export_to_s3
 from app.models.models import User, Document, DocumentAccess, Revision, DocumentShareLink
 from app.schemas.document import (
-    DocumentCreate, DocumentUpdate, DocumentResponse, DocumentDetailResponse,
+    DocumentCreate, DocumentUpdate, DocumentExport, DocumentResponse, DocumentDetailResponse,
     DocumentListResponse, PaginationMeta, RevisionResponse, RevisionListResponse,
     RevisionDetailResponse
 )
@@ -264,14 +265,14 @@ async def delete_document(
 @router.post("/{id}/export")
 async def export_document(
     id: str,
-    body: dict,
+    body: DocumentExport,
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db)
 ):
     await require_document_access(db, current_user.id, id)
 
-    html = body.get("html", "").strip()
-    title = body.get("title", "document").strip() or "document"
+    html = (body.html or "").strip()
+    title = (body.title or "").strip() or "document"
 
     if not html:
         raise HTTPException(
@@ -311,7 +312,7 @@ async def export_document(
     # S3 not configured (or upload failed): stream the bytes directly.
     # This is the original behaviour, so nothing breaks without AWS creds.
     headers = {
-        "Content-Disposition": f'attachment; filename="{filename}"',
+        "Content-Disposition": attachment_header(filename),
         "Content-Length": str(len(docx_bytes)),
     }
     return FastAPIResponse(

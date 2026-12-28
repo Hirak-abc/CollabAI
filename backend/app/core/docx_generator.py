@@ -1,7 +1,14 @@
 import io
+import re
 from html.parser import HTMLParser
 from docx import Document
 from docx.shared import Pt, Inches
+
+# Characters that XML 1.0 (and therefore DOCX) cannot contain
+INVALID_XML_CHARS = re.compile("[^\t\n\r\u0020-\ud7ff\ue000-\ufffd\U00010000-\U0010ffff]")
+
+def remove_invalid_xml_chars(text: str) -> str:
+    return INVALID_XML_CHARS.sub("", text)
 
 class TiptapHTMLParser(HTMLParser):
     def __init__(self, doc: Document):
@@ -16,8 +23,7 @@ class TiptapHTMLParser(HTMLParser):
         self.is_underline = False
         self.is_heading = False
         self.heading_level = 0
-        self.is_list = False
-        self.list_style = None  # 'bullet' or 'numbered'
+        self.list_styles = []  # Styles of the open lists, innermost last
         self.list_item = False
         self.blockquote = False
 
@@ -40,16 +46,19 @@ class TiptapHTMLParser(HTMLParser):
             self.blockquote = True
             
         elif tag == 'ul':
-            self.is_list = True
-            self.list_style = 'List Bullet'
+            self.list_styles.append('List Bullet')
             
         elif tag == 'ol':
-            self.is_list = True
-            self.list_style = 'List Number'
+            self.list_styles.append('List Number')
             
         elif tag == 'li':
             self.list_item = True
-            self.current_paragraph = self.doc.add_paragraph(style=self.list_style or 'List Bullet')
+            style = self.list_styles[-1] if self.list_styles else 'List Bullet'
+            self.current_paragraph = self.doc.add_paragraph(style=style)
+
+        elif tag == 'br':
+            if self.current_paragraph is not None:
+                self.current_paragraph.add_run().add_break()
             
         elif tag == 'strong' or tag == 'b':
             self.is_bold = True
@@ -76,8 +85,8 @@ class TiptapHTMLParser(HTMLParser):
             self.blockquote = False
             
         elif tag in ['ul', 'ol']:
-            self.is_list = False
-            self.list_style = None
+            if self.list_styles:
+                self.list_styles.pop()
             
         elif tag == 'li':
             self.list_item = False
@@ -94,6 +103,7 @@ class TiptapHTMLParser(HTMLParser):
             self.is_underline = False
 
     def handle_data(self, data):
+        data = remove_invalid_xml_chars(data)
         if not data.strip() and not data == " ":
             return
             
@@ -124,7 +134,7 @@ def convert_html_to_docx(html_content: str, title: str) -> bytes:
         
     # Title formatting
     title_p = doc.add_paragraph()
-    title_run = title_p.add_run(title)
+    title_run = title_p.add_run(remove_invalid_xml_chars(title))
     title_run.font.size = Pt(24)
     title_run.bold = True
     title_p.paragraph_format.space_after = Pt(20)

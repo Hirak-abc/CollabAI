@@ -185,7 +185,6 @@ The DOCX export tests also need no AWS credentials or AI provider: S3 is disable
 Limitations of the DOCX export tests:
 - They check the file structure, text, and styles with `python-docx`, not how the file looks in Microsoft Word.
 - Tables, task lists, code blocks, links, and strikethrough/highlight are exported as plain text or simple list items, and images and horizontal rules are skipped. The tests only check that the text is kept, in order.
-- Known defects are marked `xfail` and show up as `xfailed`: dropped `<br>` line breaks, numbering after a nested list, control characters, titles with non-Latin characters (direct download only), and `null` request fields. Remove the marker when fixing one.
 
 ### 3. Start the Frontend
 ```bash

@@ -2,9 +2,6 @@
 
 Everything runs in memory: SQLite replaces PostgreSQL, S3 is disabled or stubbed,
 and generated files are read from ``BytesIO``, so nothing is written to disk.
-
-Tests marked ``xfail(strict=True)`` describe known defects. When a defect is fixed,
-its test starts failing as XPASS, which is the reminder to remove the marker.
 """
 import io
 import zipfile
@@ -200,24 +197,44 @@ class TestConvertHtmlToDocx:
         assert paragraph.style.name == "Normal"
         assert not paragraph.runs[0].bold
 
-    @pytest.mark.xfail(strict=True, raises=AssertionError, reason="<br> is dropped, joining the lines")
-    def test_line_break(self):
-        [paragraph] = body_paragraphs("<p>first<br>second</p>")
+    @pytest.mark.parametrize("br", ["<br>", "<br/>"])
+    def test_line_break(self, br):
+        [paragraph] = body_paragraphs(f"<p>first{br}<strong>second</strong></p>")
         assert paragraph.text == "first\nsecond"
+        assert paragraph.runs[-1].bold is True
 
-    @pytest.mark.xfail(
-        strict=True, raises=AssertionError, reason="closing a nested list resets the outer list style"
-    )
-    def test_numbering_continues_after_nested_list(self):
-        html = "<ol><li><p>One</p><ul><li><p>Nested</p></li></ul></li><li><p>Two</p></li></ol>"
-        assert body_paragraphs(html)[-1].style.name == "List Number"
+    def test_line_break_outside_a_paragraph_is_ignored(self):
+        assert styles_and_text("<p>One</p><br><p>Two</p>") == [("Normal", "One"), ("Normal", "Two")]
 
-    @pytest.mark.xfail(
-        strict=True, raises=ValueError, reason="control characters are not valid XML and are not removed"
+    @pytest.mark.parametrize(
+        ("outer", "inner", "outer_style", "inner_style"),
+        [("ol", "ul", "List Number", "List Bullet"), ("ul", "ol", "List Bullet", "List Number")],
     )
-    def test_control_characters(self):
-        [paragraph] = body_paragraphs("<p>before\x0bafter</p>")
-        assert "before" in paragraph.text and "after" in paragraph.text
+    def test_outer_list_style_is_restored_after_nested_list(
+        self, outer, inner, outer_style, inner_style
+    ):
+        html = (
+            f"<{outer}><li><p>One</p><{inner}><li><p>Nested</p></li></{inner}></li>"
+            f"<li><p>Two</p></li></{outer}>"
+        )
+        assert styles_and_text(html) == [
+            (outer_style, "One"),
+            (inner_style, "Nested"),
+            (outer_style, "Two"),
+        ]
+
+    def test_unmatched_list_tags(self):
+        html = "</ul><li><p>Item</p></li>"
+        assert styles_and_text(html) == [("List Bullet", "Item")]
+
+    @pytest.mark.parametrize("char", ["\x00", "\x0b", "\x1f", "\ud800", "\ufffe"])
+    def test_characters_invalid_in_xml_are_removed(self, char):
+        doc = read_docx(convert_html_to_docx(f"<p>be{char}fore</p><p>{char}</p>", f"Ti{char}tle"))
+        assert [p.text for p in doc.paragraphs] == ["Title", "before", ""]
+
+    def test_tabs_are_kept(self):
+        [paragraph] = body_paragraphs("<p>a\tb</p>")
+        assert paragraph.text == "a\tb"
 
 
 @pytest.fixture(autouse=True)
@@ -275,7 +292,7 @@ class TestExportEndpoint:
         assert res.status_code == 200
         assert read_docx(res.content).paragraphs[0].text == "Blank"
 
-    @pytest.mark.parametrize("payload", [{}, {"html": ""}, {"html": " \n\t "}])
+    @pytest.mark.parametrize("payload", [{}, {"html": None}, {"html": ""}, {"html": " \n\t "}])
     async def test_empty_content_is_rejected(self, export_client, payload):
         res = await export_client.post(EXPORT_URL, json={"title": "Empty", **payload})
         assert res.status_code == 400
@@ -353,20 +370,56 @@ class TestExportEndpoint:
         assert res.headers["content-type"] == DOCX_MIME
         assert_docx_package(res.content)
 
-    @pytest.mark.xfail(
-        strict=True,
-        raises=UnicodeEncodeError,
-        reason="Content-Disposition is built without RFC 5987 encoding for non-Latin-1 titles",
+    @pytest.mark.parametrize(
+        ("title", "disposition"),
+        [
+            (
+                "日本語",
+                "attachment; filename=\"___.docx\"; filename*=UTF-8''%E6%97%A5%E6%9C%AC%E8%AA%9E.docx",
+            ),
+            (
+                "Résumé 1",
+                "attachment; filename=\"R_sum_ 1.docx\"; filename*=UTF-8''R%C3%A9sum%C3%A9%201.docx",
+            ),
+        ],
     )
-    async def test_non_latin_title(self, export_client):
+    async def test_non_ascii_title(self, export_client, title, disposition):
+        res = await export_client.post(EXPORT_URL, json={"html": "<p>Body</p>", "title": title})
+        assert res.status_code == 200
+        assert res.headers["content-disposition"] == disposition
+        assert read_docx(res.content).paragraphs[0].text == title
+
+    async def test_non_ascii_title_is_encoded_for_s3(self, export_client, s3_enabled, monkeypatch):
+        calls = []
+
+        class FakeS3Client:
+            def upload_fileobj(self, file, bucket, key, ExtraArgs):
+                calls.append(ExtraArgs)
+
+            def generate_presigned_url(self, *args, **kwargs):
+                return "https://s3.test/file"
+
+        monkeypatch.setattr(s3_service, "get_s3_client", FakeS3Client)
         res = await export_client.post(EXPORT_URL, json={"html": "<p>Body</p>", "title": "日本語"})
         assert res.status_code == 200
-        assert read_docx(res.content).paragraphs[0].text == "日本語"
+        assert res.json()["filename"] == "日本語.docx"
+        assert calls == [
+            {
+                "ContentType": DOCX_MIME,
+                "ContentDisposition": (
+                    "attachment; filename=\"___.docx\"; "
+                    "filename*=UTF-8''%E6%97%A5%E6%9C%AC%E8%AA%9E.docx"
+                ),
+            }
+        ]
 
-    @pytest.mark.xfail(
-        strict=True, raises=AttributeError, reason="a null field crashes instead of being handled"
-    )
-    @pytest.mark.parametrize("payload", [{"html": None}, {"html": "<p>Body</p>", "title": None}])
-    async def test_null_fields_do_not_crash(self, export_client, payload):
+    async def test_null_title_uses_the_default(self, export_client):
+        res = await export_client.post(EXPORT_URL, json={"html": "<p>Body</p>", "title": None})
+        assert res.status_code == 200
+        assert res.headers["content-disposition"] == 'attachment; filename="document.docx"'
+
+    @pytest.mark.parametrize("payload", [{"html": 123}, {"html": "<p>Body</p>", "title": ["x"]}])
+    async def test_wrong_field_types_are_rejected(self, export_client, payload):
         res = await export_client.post(EXPORT_URL, json=payload)
-        assert res.status_code < 500
+        assert res.status_code == 400
+        assert res.json()["error"] == "Validation failed"

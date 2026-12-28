@@ -28,6 +28,7 @@ from botocore.config import Config
 from botocore.exceptions import ClientError, NoCredentialsError
 
 from app.core.config import settings
+from app.core.content_disposition import attachment_header
 
 logger = logging.getLogger(__name__)
 
@@ -96,7 +97,7 @@ def _upload_to_s3_sync(
         s3_key,
         ExtraArgs={
             "ContentType": content_type,
-            "ContentDisposition": f'attachment; filename="{filename}"',
+            "ContentDisposition": attachment_header(filename),
         },
     )
 
